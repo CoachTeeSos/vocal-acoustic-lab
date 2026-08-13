@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SessionsWithToby — Vocal Acoustic Lab</title>
+<style>
+  :root{
+    --red:#C8102E; --gold:#F2C94C; --black:#0A0A0A; --panel:#161616;
+    --panel2:#1f1f1f; --txt:#f5f5f5; --dim:#9a9a9a; --ok:#3ddc84; --warn:#ff8c42; --bad:#ff4d4d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--black);color:var(--txt);font-family:Inter,-apple-system,Segoe UI,Roboto,sans-serif;padding:14px;max-width:1180px;margin:auto;}
+  h1{font-size:19px;letter-spacing:.5px;}
+  h1 .brand{color:var(--gold);}
+  .sub{color:var(--dim);font-size:12px;margin:4px 0 14px;}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  @media(max-width:820px){.grid{grid-template-columns:1fr;}}
+  .card{background:var(--panel);border:1px solid #2a2a2a;border-radius:10px;padding:12px;}
+  .card h2{font-size:13px;color:var(--gold);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;}
+  button{background:var(--red);color:#fff;border:0;border-radius:7px;padding:9px 14px;font-weight:600;cursor:pointer;font-size:13px;}
+  button.alt{background:var(--panel2);border:1px solid #333;}
+  button:disabled{opacity:.45;cursor:not-allowed;}
+  canvas{width:100%;background:#000;border-radius:6px;display:block;}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;}
+  .stat{display:flex;flex-direction:column;background:var(--panel2);border-radius:6px;padding:7px 9px;min-width:88px;}
+  .stat .k{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;}
+  .stat .v{font-size:17px;font-weight:700;color:var(--gold);}
+  .stat .v.small{font-size:13px;}
+  select,input[type=range]{background:var(--panel2);color:var(--txt);border:1px solid #333;border-radius:6px;padding:7px;}
+  .pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600;}
+  .pill.ok{background:rgba(61,220,132,.15);color:var(--ok);}
+  .pill.warn{background:rgba(255,140,66,.15);color:var(--warn);}
+  .pill.bad{background:rgba(255,77,77,.15);color:var(--bad);}
+  .pill.idle{background:#2a2a2a;color:var(--dim);}
+  #rec{background:var(--panel2);border:1px solid #2a2a2a;border-radius:8px;padding:11px;font-size:13px;line-height:1.5;}
+  #rec .title{color:var(--gold);font-weight:700;display:block;margin-bottom:4px;}
+  #rec .ex{color:var(--red);font-weight:700;}
+  #rec .body{color:var(--txt);}
+  #rec .cue{color:var(--gold);font-style:italic;}
+  #rec .meter{color:var(--dim);font-size:12px;}
+  .bar{height:9px;border-radius:5px;background:#2a2a2a;overflow:hidden;margin-top:4px;}
+  .bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--red),var(--gold));}
+  .small{font-size:11px;color:var(--dim);}
+  .flag{font-size:11px;color:var(--warn);margin-top:6px;}
+  .legend{display:flex;gap:14px;font-size:11px;color:var(--dim);margin-top:6px;flex-wrap:wrap;}
+  .legend span::before{content:"■";margin-right:4px;}
+  .f1c::before{color:#ff5e5e;} .f2c::before{color:#ffd25e;} .f3c::before{color:#5effa0;} .f4c::before{color:#5ea8ff;}
+</style>
+</head>
+<body>
+<h1><span class="brand">SessionsWithToby</span> · Vocal Acoustic Lab</h1>
+<div class="sub">Real-time formant / harmonic spectrometer + pitch monitor. Measure, then get a specific exercise mapped to YOUR live acoustics — not generic advice.</div>
+
+<div class="row">
+  <button id="start">▶ Start Microphone</button>
+  <button id="stop" class="alt" disabled>■ Stop</button>
+  <span id="micState" class="pill idle">mic idle</span>
+  <span class="small">Voice type:</span>
+  <select id="vtype">
+    <option value="male">Male (tenor/baritone/bass)</option>
+    <option value="female">Female (sop/alto)</option>
+  </select>
+</div>
+
+<div class="grid" style="margin-top:12px;">
+  <div class="card">
+    <h2>Pitch Monitor (YIN)</h2>
+    <canvas id="pitchCv" height="120"></canvas>
+    <div class="row">
+      <div class="stat"><span class="k">Note</span><span class="v" id="note">—</span></div>
+      <div class="stat"><span class="k">Freq</span><span class="v" id="freq">—</span></div>
+      <div class="stat"><span class="k">Cents</span><span class="v small" id="cents">—</span></div>
+      <div class="stat"><span class="k">Stability</span><span class="v small" id="stab">—</span></div>
+      <div class="stat"><span class="k">Level</span><span class="v small" id="rms">—</span></div>
+    </div>
+    <div id="pflags"></div>
+  </div>
+
+  <div class="card">
+    <h2>Spectrometer (formants + harmonics)</h2>
+    <canvas id="specCv" height="220"></canvas>
+    <div class="legend">
+      <span class="f1c">F1</span><span class="f2c">F2</span><span class="f3c">F3</span><span class="f4c">F4</span>
+      <span>‖ singer's formant band 2.5–3.5 kHz</span>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <div class="stat"><span class="k">F1</span><span class="v small" id="f1">—</span></div>
+      <div class="stat"><span class="k">F2</span><span class="v small" id="f2">—</span></div>
+      <div class="stat"><span class="k">F3</span><span class="v small" id="f3">—</span></div>
+      <div class="stat"><span class="k">F4</span><span class="v small" id="f4">—</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Timbre Metrics</h2>
+    <div class="row">
+      <div class="stat"><span class="k">Spectral Centroid</span><span class="v small" id="cent">—</span></div>
+      <div class="stat"><span class="k">Singer's Fmt Energy</span><span class="v small" id="sf">—</span></div>
+      <div class="stat"><span class="k">Tonalness (HNR↓)</span><span class="v small" id="flat">—</span></div>
+    </div>
+    <div class="small" style="margin-top:6px;">Spectral centroid (brightness axis):</div>
+    <div class="bar"><i id="centBar" style="width:0%"></i></div>
+    <div class="small" style="margin-top:6px;">Singer's formant energy (ring/projection):</div>
+    <div class="bar"><i id="sfBar" style="width:0%"></i></div>
+    <div id="tflags"></div>
+  </div>
+
+  <div class="card">
+    <h2>Goal → Live Recommendation</h2>
+    <div class="row">
+      <span class="small">What do you want?</span>
+      <select id="goal">
+        <option value="brightness">Brightness / Ring / Forward</option>
+        <option value="warmth">Warmth / Dark / Round low</option>
+        <option value="richness">Richness / Fullness</option>
+        <option value="volume">Volume / Projection (no push)</option>
+        <option value="blend">Blend registers / smooth passaggio</option>
+      </select>
+    </div>
+    <div id="rec"><span class="title">Awaiting signal</span><span class="body">Start mic and sustain a vowel for 3s. The system reads YOUR formants, centroid and adduction, then outputs a targeted exercise with the exact meter to watch.</span></div>
+  </div>
+</div>
+
+<div class="small" style="margin-top:10px;">Method: time-domain YIN pitch + stability gating; formants via spectral-peak picking on a smoothed 0–4.5 kHz envelope (VoceVista-style estimate, not LPC-certified). For training feedback, not diagnosis. macOS: allow mic in browser; no data leaves the device.</div>
+
+<script>
+// ---------- Reference acoustic model ----------
+const VOWELS = {
+  male: { // F1,F2,F3 (Hz) corner vowels (singing-modified averages)
+    "i":"beet": [270,2290,3010], "ɛ":"bet":[530,1840,2480], "ɑ":"father":[730,1090,2540], "o":"boat":[570,840,2410], "u":"boot":[300,870,2240]
+  },
+  female: {
+    "i":"beet": [310,2790,3310], "ɛ":"bet":[610,2330,2980], "ɑ":"father":[850,1220,2810], "o":"boat":[430,820,2730], "u":"boot":[370,950,2670]
+  }
+};
+// goal -> target acoustic signature (centroid Hz, singer-fmt energy 0..1, tonalness 0..1)
+const GOALS = {
+  brightness:{cent:1850, sf:0.32, note:"Raise epilaryngeal narrowing (aryepiglottic constriction) → boosts 2.5–3.5 kHz. Add twang/cry gesture."},
+  warmth:{cent:1100, sf:0.12, note:"Lower larynx, widen pharynx (open throat), round vowels. Pull energy DOWN into F1/F2."},
+  richness:{cent:1500, sf:0.30, note:"Align harmonics onto formant peaks; full partials + singer's formant. Tall space + SOVT."},
+  volume:{cent:1600, sf:0.34, note:"Balanced adduction (CT/TA+LCA tuned) + singer's formant. No pressed, no breathy."},
+  blend:{cent:1450, sf:0.22, note:"Narrow tract (straw/SOVT) to equalize pressure; modify vowel toward [ə] at passaggio."}
+};
+
+// ---------- Audio core ----------
+let actx, analyser, src, raf, mic;
+let buf, freqData, timeBuf;
+const SR_TARGET = 44100;
+let pitchState = {last:-1, stable:0, centsHist:[]};
+let smooth = {cent:0, sf:0, flat:0.5, f:[0,0,0,0]};
+
+const $ = id => document.getElementById(id);
+const NOTES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+
+function freqToNote(f){
+  if(f<=0) return ["—",0];
+  const m = Math.round(12*Math.log2(f/440))+69;
+  const n = NOTES[((m%12)+12)%12];
+  const oct = Math.floor(m/12)-1;
+  const ref = 440*Math.pow(2,(m-69)/12);
+  const cents = Math.round(1200*Math.log2(f/ref));
+  return [n+oct, cents];
+}
+
+// YIN pitch (from web-audio-pitch-detection skill, unified — diff-on-raw + CMND parabolic)
+function yinPitch(buf, sr){
+  const W = buf.length, half = Math.floor(W/2);
+  const diff = new Float32Array(half);
+  for(let t=1;t<half;t++){ let sum=0; for(let i=0;i<half;i++){const d=buf[i]-buf[i+t];sum+=d*d;} diff[t]=sum; }
+  const cmnd = new Float32Array(half);
+  let run=0, tau;
+  for(let t=1;t<half;t++){ run+=diff[t]; cmnd[t]= run>0 ? (diff[t]*t)/run : 1; if(cmnd[t]<0.15 && tau===undefined) tau=t; }
+  for(let t=2;t<half;t++){ if(cmnd[t]<0.15){tau=t;break;} }
+  if(tau===undefined) return -1;
+  let best=tau;
+  for(let t=tau+1;t<half && cmnd[t]<0.5;t++) if(cmnd[t]<cmnd[best]) best=t;
+  const s0=diff[best-1]||1, s1=diff[best], s2=diff[best+1]||1;
+  const den=2*s1-s0-s2;
+  const shift= den!==0 ? 0.5*(s2-s0)/den : 0;
+  const refined=best+Math.max(-0.5,Math.min(0.5,shift));
+  if(refined<1||refined>=half) return -1;
+  return sr/refined;
+}
+function trimmedRMS(buf){
+  let s=0,n=0;
+  for(let i=0;i<buf.length;i++){ if(Math.abs(buf[i])<0.0012) continue; s+=buf[i]*buf[i]; n++; }
+  return n?Math.sqrt(s/n):0;
+}
+// spectral flatness over 0..5kHz as tonalness proxy (low=tonal/good)
+function spectralFlatness(mag, sr, fftSize){
+  const maxBin = Math.min(mag.length, Math.floor(5000/(sr/fftSize)));
+  let logsum=0, arisum=0, cnt=0;
+  for(let i=1;i<maxBin;i++){ const v=mag[i]+1e-9; logsum+=Math.log(v); arisum+=v; cnt++; }
+  if(cnt===0) return 1;
+  const g=Math.exp(logsum/cnt), a=arisum/cnt;
+  return g/a; // 0..1, lower=more tonal
+}
+// formant peak picking on smoothed envelope (0..4500 Hz)
+function findFormants(mag, sr, fftSize){
+  const fMax=4500, binHz=sr/fftSize, top=Math.floor(fMax/binHz);
+  const tilt=new Float32Array(top);
+  for(let i=0;i<top;i++){ const f=i*binHz; tilt[i]=mag[i]*(1 + f/350); }
+  const sm=new Float32Array(top);
+  for(let i=1;i<top-1;i++) sm[i]=(tilt[i-1]+2*tilt[i]+tilt[i+1])/4;
+  sm[0]=tilt[0];
+  const peaks=[];
+  for(let i=4;i<top-4;i++){
+    if(sm[i]>sm[i-1]&&sm[i]>=sm[i+1]&&sm[i]>sm[i-2]&&sm[i]>sm[i+2]){
+      let left=sm[i],right=sm[i];
+      for(let k=1;k<=8;k++){left=Math.min(left,sm[Math.max(0,i-k)]);right=Math.min(right,sm[Math.min(top-1,i+k)]);}
+      const prom=sm[i]-Math.max(left,right);
+      if(prom>0.03*sm[i] && i*binHz>250) peaks.push({f:i*binHz,p:prom,m:sm[i]});
+    }
+  }
+  const sel=[];
+  peaks.sort((a,b)=>b.p-a.p);
+  for(const pk of peaks){ if(sel.every(s=>Math.abs(s.f-pk.f)>200)) sel.push(pk); if(sel.length>=4) break; }
+  sel.sort((a,b)=>a.f-b.f);
+  const chosen=sel.map(p=>Math.round(p.f));
+  while(chosen.length<4) chosen.push(0);
+  return chosen;
+}
+function spectralCentroid(mag, sr, fftSize){
+  const binHz=sr/fftSize, maxBin=Math.floor(5000/binHz);
+  let num=0, den=0;
+  for(let i=1;i<maxBin;i++){ num+=i*binHz*mag[i]; den+=mag[i]; }
+  return den>0?num/den:0;
+}
+function singerFormantEnergy(mag, sr, fftSize){
+  const binHz=sr/fftSize;
+  const lo=Math.floor(2500/binHz), hi=Math.floor(3500/binHz), full=Math.floor(5000/binHz);
+  let band=0, tot=0;
+  for(let i=1;i<full;i++){ const v=mag[i]; if(i>=lo&&i<hi) band+=v; tot+=v; }
+  return tot>0?band/tot:0;
+}
+
+// ---------- Drawing ----------
+function drawPitch(){
+  const cv=$("pitchCv"), ctx=cv.getContext("2d");
+  const w=cv.width=cv.clientWidth, h=cv.height;
+  ctx.clearRect(0,0,w,h); ctx.fillStyle="#000"; ctx.fillRect(0,0,w,h);
+  // note grid
+  ctx.strokeStyle="#1c1c1c"; ctx.fillStyle="#555"; ctx.font="10px monospace";
+  for(let n=0;n<6;n++){const y=h-(n+1)*h/7; ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  if(pitchState.last>0 && pitchState.last<1200){
+    const f=pitchState.last;
+    const y=h-Math.min(1,Math.log2(f/80)/Math.log2(1200/80))*(h-10)-5;
+    ctx.fillStyle="#F2C94C"; ctx.beginPath(); ctx.arc(w/2,y,6,0,7); ctx.fill();
+    ctx.fillStyle="#F2C94C"; ctx.font="11px monospace"; ctx.fillText(freqToNote(f)[0], 8, y-10);
+  }
+}
+function drawSpec(freq, mag, f, sr, fftSize){
+  const cv=$("specCv"), ctx=cv.getContext("2d");
+  const w=cv.width=cv.clientWidth, h=cv.height;
+  ctx.clearRect(0,0,w,h); ctx.fillStyle="#000"; ctx.fillRect(0,0,w,h);
+  const maxF=5000, binHz=sr/fftSize;
+  // singer's formant band
+  const bx=2500/maxF*w, bw=(3500-2500)/maxF*w;
+  ctx.fillStyle="rgba(242,201,76,0.10)"; ctx.fillRect(bx,0,bw,h);
+  // spectrum (log-x)
+  let max=1e-6; for(let i=1;i<mag.length;i++) max=Math.max(max,mag[i]);
+  ctx.strokeStyle="#36d399"; ctx.beginPath();
+  for(let i=1;i<Math.min(mag.length,Math.floor(maxF/binHz));i++){
+    const fx=Math.log10(1+i*binHz/50)/Math.log10(1+maxF/50)*w;
+    const vy=h-(Math.log10(1+mag[i])/Math.log10(1+max))*h;
+    if(i===1) ctx.moveTo(fx,vy); else ctx.lineTo(fx,vy);
+  }
+  ctx.stroke();
+  // formant markers
+  const cols=["#ff5e5e","#ffd25e","#5effa0","#5ea8ff"];
+  f.forEach((ff,idx)=>{ if(ff<=0) return;
+    const x=Math.log10(1+ff/50)/Math.log10(1+maxF/50)*w;
+    ctx.strokeStyle=cols[idx]; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle=cols[idx]; ctx.font="10px monospace"; ctx.fillText("F"+(idx+1),x+2,h-4);
+  });
+}
+
+// ---------- Recommendation engine ----------
+function recommend(goal, m, vtype){
+  const g=GOALS[goal];
+  const measuredCent=m.cent, measuredSF=m.sf, tonal=m.flat;
+  let title, ex, body, cue, meter, pill;
+  const dCent=measuredCent-g.cent;
+  const dSF=measuredSF-g.sf;
+  if(goal==="brightness"){
+    if(measuredCent < g.cent-200){
+      pill="warn"; title="You are DARK right now";
+      ex="Narrow Focus / Twang (aryepiglottic constriction)";
+      body=`Centroid ${Math.round(measuredCent)} Hz is below target ${g.cent} Hz. Create a narrow epilaryngeal tube: imagine a child's cry or "nyah". This lifts energy into 2.5–3.5 kHz (singer's formant).`;
+      cue="Feel buzz high in face/mask; don't push chest weight.";
+      meter="Watch Spectral Centroid rise toward "+g.cent+" Hz and Singer's Fmt Energy toward "+g.sf.toFixed(2);
+    } else if(measuredCent > g.cent+400 && tonal>0.25){
+      pill="bad"; title="Bright but BREATHY/harsh";
+      ex="SOVT straw + adduction (LCA/CT balance)";
+      body=`Centroid ${Math.round(measuredCent)} Hz is high but tonalness low (${tonal.toFixed(2)}) → airy distortion. Add glottal closure with straw phonation before opening.`;
+      cue="Straw first, then [n]→[a]. Keep cry but close folds.";
+      meter="Watch Tonalness drop below 0.22 and SF stay "+g.sf.toFixed(2);
+    } else { pill="ok"; title="On target — ring present";
+      ex="Sustain [i] with cry, 5-note scale";
+      body=`Centroid ${Math.round(measuredCent)} Hz, SF ${measuredSF.toFixed(2)}. Maintain epilaryngeal narrowing. Drill: crescendo-diminuendo (messa di voce) on [i].`;
+      cue="Keep the 'ping' without yelling."; meter="Hold centroid near "+g.cent; }
+  }
+  else if(goal==="warmth"){
+    if(measuredCent > g.cent+200){
+      pill="warn"; title="You are too BRIGHT for warmth";
+      ex="Open Throat / Low Larynx [ɔ]";
+      body=`Centroid ${Math.round(measuredCent)} Hz above target ${g.cent} Hz. Lower larynx (lazy yawn), widen pharynx, round lips. Vowel: [ɔ]→[o]→[u].`;
+      cue="Feel space open downward; release the twang.";
+      meter="Watch Centroid fall toward "+g.cent+" Hz";
+    } else { pill="ok"; title="Warm — low energy placed";
+      ex="Sustain [ɔ] with covered onset";
+      body=`Centroid ${Math.round(measuredCent)} Hz. Keep pharynx wide, avoid belt. Drill: lip-trill descending scales.`;
+      cue="Dark, round, no strain."; meter="Hold centroid near "+g.cent; }
+  }
+  else if(goal==="richness"){
+    if(tonal>0.22){
+      pill="warn"; title="Thin / breathy — low partials";
+      ex="Hum→Open [i] (resonance bridging)";
+      body=`Tonalness ${tonal.toFixed(2)} (airy). Add adduction + full partials: hum on [m], open to [i] keeping buzz. Align harmonics onto F1–F3.`;
+      cue="Keep the hum sensation as you open."; meter="Watch Tonalness drop <0.20 and F1–F3 spacing widen";
+    } else if(measuredSF<g.sf-0.08){
+      pill="warn"; title="Full but no RING";
+      ex="Tall space + cry mix";
+      body=`SF ${measuredSF.toFixed(2)} below ${g.sf}. Add singer's formant: tall pharyngeal space + slight cry. Harmonics present but not projecting.`;
+      cue="Tall AND bright — not one or the other."; meter="Watch SF rise to "+g.sf.toFixed(2);
+    } else { pill="ok"; title="Rich + ringing";
+      ex="Messa di voce on [a]→[i]";
+      body=`Centroid ${Math.round(measuredCent)}, SF ${measuredSF.toFixed(2)}, tonal ${tonal.toFixed(2)}. Balanced. Drill 5-tone scales.`;
+      cue="Sustain the ring through dynamics."; meter="Maintain all three bars"; }
+  }
+  else if(goal==="volume"){
+    if(tonal>0.30){ pill="bad"; title="Pushing / pressed";
+      ex="Release + SOVT straw";
+      body=`Tonalness ${tonal.toFixed(2)} high → pressed/airy. Reduce TA pressure: straw phonation, then open with balanced adduction. Volume comes from SF, not force.`;
+      cue="Less muscle, more resonance."; meter="Watch Tonalness <0.22, SF → "+g.sf.toFixed(2);
+    } else if(measuredSF<g.sf-0.1){ pill="warn"; title="Quiet — no projection";
+      ex="Messa di voce + twang";
+      body=`SF ${measuredSF.toFixed(2)}. Build singer's formant: cry/twang + adduction. Project don't push.`;
+      cue="Ring carries; chest weight alone won't."; meter="Watch SF → "+g.sf.toFixed(2);
+    } else { pill="ok"; title="Projecting efficiently";
+      ex="Crescendo-diminuendo [a]";
+      body=`SF ${measuredSF.toFixed(2)}, tonal ${tonal.toFixed(2)}. Efficient. Drill volume swells on one pitch.`;
+      cue="Loud but free."; meter="Hold SF "+g.sf.toFixed(2); }
+  }
+  else { // blend
+    if(measuredCent>g.cent+300){ pill="warn"; title="Chest-dominant at passaggio";
+      ex="SOVT [u]/[ə] modification";
+      body=`Centroid ${Math.round(measuredCent)} high → chest/weight. At passaggio, narrow tract: [u] or [ə], straw. Equalizes pressure, smooths CT/TA shift.`;
+      cue="Narrow to blend, not to kill."; meter="Watch Centroid settle ~"+g.cent;
+    } else { pill="ok"; title="Blending";
+      ex="[u]→[i] conduit scales";
+      body=`Centroid ${Math.round(measuredCent)}. Keep narrow tract through the break. Drill 1.5-octave [u]→[o]→[a].`;
+      cue="One tract, all registers."; meter="Hold centroid ~"+g.cent; }
+  }
+  return {pill,title,ex,body,cue,meter};
+}
+
+// ---------- Loop ----------
+function loop(){
+  analyser.getFloatTimeDomainData(timeBuf);
+  analyser.getFloatFrequencyData(freqData);
+  const sr=actx.sampleRate, fftSize=analyser.fftSize;
+  // pitch
+  const rms=trimmedRMS(timeBuf);
+  const p=yinPitch(timeBuf, sr);
+  if(p>0 && p<1200 && rms>0.004){
+    if(pitchState.last>0 && Math.abs(1200*Math.log2(p/pitchState.last))<60) pitchState.stable=Math.min(pitchState.stable+1,30);
+    else pitchState.stable=0;
+    pitchState.last=p;
+    if(pitchState.stable>3){
+      const [note,cents]=freqToNote(p);
+      $("note").textContent=note; $("freq").textContent=Math.round(p)+" Hz";
+      $("cents").textContent=(cents>0?"+":"")+cents;
+    }
+  } else { pitchState.stable=0; pitchState.last=-1; $("note").textContent="—";$("freq").textContent="—";$("cents").textContent="—"; }
+  $("stab").textContent=pitchState.stable>3?("✓ "+pitchState.stable):"…";
+  $("rms").textContent=(rms*100).toFixed(1)+"%";
+
+  // spectrum magnitude (linear)
+  const mag=new Float32Array(freqData.length);
+  for(let i=0;i<freqData.length;i++) mag[i]=Math.pow(10,freqData[i]/20);
+  const f=findFormants(mag,sr,fftSize);
+  const cent=spectralCentroid(mag,sr,fftSize);
+  const sf=singerFormantEnergy(mag,sr,fftSize);
+  const flat=spectralFlatness(mag,sr,fftSize);
+  // EMA smooth for display stability
+  smooth.cent=smooth.cent*0.7+cent*0.3; smooth.sf=smooth.sf*0.7+sf*0.3; smooth.flat=smooth.flat*0.7+flat*0.3;
+  for(let i=0;i<4;i++) smooth.f[i]=smooth.f[i]*0.6+f[i]*0.4;
+
+  $("f1").textContent=smooth.f[0]?Math.round(smooth.f[0])+"":"—";
+  $("f2").textContent=smooth.f[1]?Math.round(smooth.f[1])+"":"—";
+  $("f3").textContent=smooth.f[2]?Math.round(smooth.f[2])+"":"—";
+  $("f4").textContent=smooth.f[3]?Math.round(smooth.f[3])+"":"—";
+  $("cent").textContent=Math.round(smooth.cent)+" Hz";
+  $("sf").textContent=smooth.sf.toFixed(2);
+  $("flat").textContent=smooth.flat.toFixed(2)+(smooth.flat<0.15?" (tonal)":smooth.flat>0.3?" (airy)":"");
+  $("centBar").style.width=Math.min(100,smooth.cent/2500*100)+"%";
+  $("sfBar").style.width=Math.min(100,smooth.sf/0.5*100)+"%";
+
+  drawPitch(); drawSpec(freqData,mag,f,sr,fftSize);
+
+  // flags
+  let pf="";
+  if(rms<=0.004) pf+='<div class="flag">⚠ Too quiet / noise floor — sing closer to mic.</div>';
+  else if(rms>0.25) pf+='<div class="flag">⚠ Clipping risk — back off 10cm.</div>';
+  if(pitchState.last>0 && (pitchState.last<82||pitchState.last>880)) pf+='<div class="flag">⚠ Pitch '+Math.round(pitchState.last)+' Hz outside typical singing range (82–880 Hz).</div>';
+  if(smooth.flat>0.32 && pitchState.stable>3) pf+='<div class="flag">⚠ Breathy/pressed (low tonalness) — check adduction.</div>';
+  $("pflags").innerHTML=pf;
+
+  // recommendation (only when stable signal)
+  if(pitchState.stable>3){
+    const m={cent:smooth.cent, sf:smooth.sf, flat:smooth.flat};
+    const r=recommend($("goal").value, m, $("vtype").value);
+    $("rec").innerHTML=`<span class="title">${r.title} <span class="pill ${r.pill}">${r.pill}</span></span>`+
+      `<span class="ex">Exercise: ${r.ex}</span><br><span class="body">${r.body}</span><br>`+
+      `<span class="cue">Cue: ${r.cue}</span><br><span class="meter">${r.meter}</span>`;
+  }
+  raf=requestAnimationFrame(loop);
+}
+
+async function start(){
+  try{
+    mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }catch(e){ $("micState").innerHTML='<span class="pill bad">mic denied</span>'; return; }
+  actx=new (window.AudioContext||window.webkitAudioContext)();
+  src=actx.createMediaStreamSource(mic);
+  analyser=actx.createAnalyser(); analyser.fftSize=4096; analyser.smoothingTimeConstant=0.6;
+  src.connect(analyser);
+  timeBuf=new Float32Array(analyser.fftSize);
+  freqData=new Float32Array(analyser.frequencyBinCount);
+  $("micState").innerHTML='<span class="pill ok">listening</span>';
+  $("start").disabled=true; $("stop").disabled=false;
+  loop();
+}
+function stop(){
+  if(raf) cancelAnimationFrame(raf);
+  if(mic) mic.getTracks().forEach(t=>t.stop());
+  if(actx) actx.close();
+  $("micState").innerHTML='<span class="pill idle">mic idle</span>';
+  $("start").disabled=false; $("stop").disabled=true;
+}
+$("start").onclick=start; $("stop").onclick=stop;
+$("goal").onchange=()=>{ if(pitchState.stable>3){} };
+drawPitch();
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+const SR=44100,N=4096;
+function yinPitch(buf,sr){const half=Math.floor(buf.length/2);const yin=new Float32Array(half);let tau;for(let t=1;t<half;t++){let sum=0;for(let i=0;i<half;i++){const d=buf[i]-buf[i+t];sum+=d*d;}let run=0;for(let j=1;j<=t;j++)run+=yin[j];yin[t]=run>0?sum*t/run:1;if(tau===undefined&&yin[t]<0.15)tau=t;}if(tau===undefined)return -1;let best=tau;for(let t=tau+1;t<half&&yin[t]<0.5;t++)if(yin[t]<yin[best])best=t;const s0=yin[best-1]||1,s1=yin[best],s2=yin[best+1]||1;const den=2*s1-s0-s2;const shift=den!==0?0.5*(s2-s0)/den:0;const refined=best-Math.max(-0.5,Math.min(0.5,shift));if(refined<1||refined>=half)return -1;return sr/refined;}
+function sine(f,amp=0.3){const b=new Float32Array(N);for(let i=0;i<N;i++)b[i]=amp*Math.sin(2*Math.PI*f*i/SR);return b;}
+for(const f of [110,146,220,440,880]){const p=yinPitch(sine(f),SR);console.log("YIN",f,"->",p.toFixed(3),"cents",(1200*Math.log2(p/f)).toFixed(2));}
