@@ -128,10 +128,10 @@
 // ---------- Reference acoustic model ----------
 const VOWELS = {
   male: { // F1,F2,F3 (Hz) corner vowels (singing-modified averages)
-    "i":"beet": [270,2290,3010], "ɛ":"bet":[530,1840,2480], "ɑ":"father":[730,1090,2540], "o":"boat":[570,840,2410], "u":"boot":[300,870,2240]
+    "i":[270,2290,3010], "ɛ":[530,1840,2480], "ɑ":[730,1090,2540], "o":[570,840,2410], "u":[300,870,2240]
   },
   female: {
-    "i":"beet": [310,2790,3310], "ɛ":"bet":[610,2330,2980], "ɑ":"father":[850,1220,2810], "o":"boat":[430,820,2730], "u":"boot":[370,950,2670]
+    "i":[310,2790,3310], "ɛ":[610,2330,2980], "ɑ":[850,1220,2810], "o":[430,820,2730], "u":[370,950,2670]
   }
 };
 // goal -> target acoustic signature (centroid Hz, singer-fmt energy 0..1, tonalness 0..1)
@@ -419,10 +419,28 @@ function loop(){
   raf=requestAnimationFrame(loop);
 }
 
-async function start(){
-  try{
-    mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  }catch(e){ $("micState").innerHTML='<span class="pill bad">mic denied</span>'; return; }
+function stop(){
+  if(raf) cancelAnimationFrame(raf);
+  if(mic) mic.getTracks().forEach(t=>t.stop());
+  if(actx) actx.close();
+  $("micState").innerHTML='<span class="pill idle">mic idle</span>';
+  $("start").disabled=false; $("stop").disabled=true;
+}
+function startLab(){
+  $("start").disabled=true; $("stop").disabled=false;
+  $("micState").innerHTML='<span class="pill idle">requesting…</span>';
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
+    .then(function(m){ mic=m; boot(); })
+    .catch(function(e){
+      $("start").disabled=false; $("stop").disabled=true;
+      var msg = (e && e.name==='NotAllowedError') ? 'mic permission denied' :
+                (e && e.name==='NotFoundError') ? 'no microphone found' :
+                'mic error: '+(e&&e.name||'unknown');
+      $("micState").innerHTML='<span class="pill bad">'+msg+'</span>';
+      console.error('getUserMedia failed', e);
+    });
+}
+function boot(){
   actx=new (window.AudioContext||window.webkitAudioContext)();
   src=actx.createMediaStreamSource(mic);
   analyser=actx.createAnalyser(); analyser.fftSize=4096; analyser.smoothingTimeConstant=0.6;
@@ -440,8 +458,9 @@ function stop(){
   $("micState").innerHTML='<span class="pill idle">mic idle</span>';
   $("start").disabled=false; $("stop").disabled=true;
 }
-$("start").onclick=start; $("stop").onclick=stop;
-$("goal").onchange=()=>{ if(pitchState.stable>3){} };
+$("start").addEventListener("click", startLab);
+$("stop").addEventListener("click", stop);
+$("goal").addEventListener("change", function(){});
 drawPitch();
 </script>
 </body>
